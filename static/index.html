@@ -1,0 +1,729 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SkyBot — AI Travel Agent</title>
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/dompurify@3/dist/purify.min.js"></script>
+  <style>
+    /* ── Reset & base ─────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:        #0b0f1a;
+      --surface:   #111827;
+      --surface2:  #1a2236;
+      --border:    #1e2d45;
+      --cyan:      #00d4ff;
+      --cyan-dim:  #0099bb;
+      --gold:      #f5a623;
+      --text:      #e2e8f0;
+      --text-dim:  #8899aa;
+      --user-bg:   #0d2340;
+      --agent-bg:  #131f30;
+      --shadow:    0 4px 24px rgba(0,0,0,.45);
+      --radius:    16px;
+    }
+
+    html, body {
+      height: 100%;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      overflow: hidden;
+    }
+
+    /* ── Layout ───────────────────────────────────────────────── */
+    .app {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      max-width: 860px;
+      margin: 0 auto;
+    }
+
+    /* ── Header ───────────────────────────────────────────────── */
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 18px 24px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .header-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .logo {
+      width: 40px; height: 40px;
+      background: linear-gradient(135deg, #004e92, #00d4ff);
+      border-radius: 10px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 20px;
+      box-shadow: 0 0 16px rgba(0,212,255,.3);
+    }
+
+    .header-title h1 {
+      font-size: 18px; font-weight: 700;
+      background: linear-gradient(90deg, #00d4ff, #a78bfa);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+
+    .header-title p {
+      font-size: 12px; color: var(--text-dim); margin-top: 1px;
+    }
+
+    .header-actions {
+      display: flex; align-items: center; gap: 10px;
+    }
+
+    .btn-clear {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--text-dim);
+      font-size: 13px;
+      padding: 7px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: all .2s;
+    }
+    .btn-clear:hover {
+      border-color: var(--cyan);
+      color: var(--cyan);
+    }
+
+    .status-dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: #22c55e;
+      box-shadow: 0 0 6px #22c55e;
+    }
+
+    /* ── Messages area ────────────────────────────────────────── */
+    .messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      scroll-behavior: smooth;
+    }
+
+    .messages::-webkit-scrollbar { width: 5px; }
+    .messages::-webkit-scrollbar-track { background: transparent; }
+    .messages::-webkit-scrollbar-thumb {
+      background: var(--border);
+      border-radius: 4px;
+    }
+
+    /* ── Message bubbles ──────────────────────────────────────── */
+    .msg {
+      display: flex;
+      gap: 12px;
+      max-width: 100%;
+      animation: fadeUp .3s ease both;
+    }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(10px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .msg.user { flex-direction: row-reverse; }
+
+    .avatar {
+      width: 34px; height: 34px;
+      border-radius: 10px;
+      flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 16px;
+    }
+
+    .msg.user .avatar {
+      background: linear-gradient(135deg, #1d4ed8, #6366f1);
+    }
+
+    .msg.agent .avatar {
+      background: linear-gradient(135deg, #004e92, #00d4ff);
+      box-shadow: 0 0 12px rgba(0,212,255,.25);
+    }
+
+    .bubble {
+      max-width: 75%;
+      padding: 14px 18px;
+      border-radius: var(--radius);
+      font-size: 15px;
+      line-height: 1.65;
+      word-break: break-word;
+    }
+
+    .msg.user .bubble {
+      background: var(--user-bg);
+      border: 1px solid #1e3a5f;
+      border-top-right-radius: 4px;
+      color: var(--text);
+    }
+
+    .msg.agent .bubble {
+      background: var(--agent-bg);
+      border: 1px solid var(--border);
+      border-top-left-radius: 4px;
+      color: var(--text);
+    }
+
+    /* Markdown styles inside bubbles */
+    .bubble strong { color: #fff; }
+    .bubble em     { color: var(--text-dim); }
+    .bubble a      { color: var(--cyan); text-decoration: none; }
+    .bubble a:hover { text-decoration: underline; }
+
+    .bubble ul, .bubble ol {
+      padding-left: 20px;
+      margin: 8px 0;
+    }
+    .bubble li { margin: 4px 0; }
+
+    .bubble p { margin: 6px 0; }
+    .bubble p:first-child { margin-top: 0; }
+    .bubble p:last-child  { margin-bottom: 0; }
+
+    .bubble h1, .bubble h2, .bubble h3 {
+      margin: 10px 0 6px;
+      font-weight: 600;
+    }
+    .bubble h1 { font-size: 17px; color: var(--cyan); }
+    .bubble h2 { font-size: 16px; color: #a78bfa; }
+    .bubble h3 { font-size: 15px; }
+
+    .bubble code {
+      background: rgba(0,212,255,.1);
+      color: var(--cyan);
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 13px;
+      font-family: 'Menlo', 'Monaco', monospace;
+    }
+
+    .bubble pre {
+      background: rgba(0,0,0,.3);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      overflow-x: auto;
+      margin: 8px 0;
+    }
+    .bubble pre code {
+      background: none;
+      color: var(--text);
+      padding: 0;
+    }
+
+    /* ── Status pill ──────────────────────────────────────────── */
+    .status-msg {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 16px;
+      background: rgba(0,212,255,.07);
+      border: 1px solid rgba(0,212,255,.2);
+      border-radius: 24px;
+      font-size: 13px;
+      color: var(--cyan);
+      width: fit-content;
+      animation: fadeUp .2s ease both;
+    }
+
+    .status-msg .plane-icon {
+      display: inline-block;
+      animation: fly 1.4s ease-in-out infinite;
+    }
+
+    @keyframes fly {
+      0%,100% { transform: translateX(0) translateY(0) rotate(0deg); }
+      25%      { transform: translateX(4px) translateY(-3px) rotate(5deg); }
+      75%      { transform: translateX(-2px) translateY(1px) rotate(-3deg); }
+    }
+
+    /* ── Typing indicator ─────────────────────────────────────── */
+    .typing-indicator {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      animation: fadeUp .2s ease both;
+    }
+
+    .typing-dots {
+      display: flex;
+      gap: 5px;
+      padding: 12px 16px;
+      background: var(--agent-bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      border-top-left-radius: 4px;
+    }
+
+    .typing-dots span {
+      width: 7px; height: 7px;
+      background: var(--text-dim);
+      border-radius: 50%;
+      animation: bounce 1.3s ease infinite;
+    }
+    .typing-dots span:nth-child(2) { animation-delay: .2s; }
+    .typing-dots span:nth-child(3) { animation-delay: .4s; }
+
+    @keyframes bounce {
+      0%,60%,100% { transform: translateY(0); opacity: .5; }
+      30%          { transform: translateY(-6px); opacity: 1; }
+    }
+
+    /* ── Welcome screen ───────────────────────────────────────── */
+    .welcome {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 32px;
+      padding: 40px;
+      text-align: center;
+    }
+
+    .welcome-icon {
+      font-size: 56px;
+      animation: hover 3s ease-in-out infinite;
+    }
+
+    @keyframes hover {
+      0%,100% { transform: translateY(0); }
+      50%      { transform: translateY(-10px); }
+    }
+
+    .welcome h2 {
+      font-size: 26px; font-weight: 700;
+      background: linear-gradient(90deg, #00d4ff, #a78bfa);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+
+    .welcome p {
+      font-size: 15px; color: var(--text-dim); max-width: 480px;
+    }
+
+    .suggestions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      justify-content: center;
+      max-width: 560px;
+    }
+
+    .suggestion {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      color: var(--text-dim);
+      font-size: 13px;
+      padding: 9px 16px;
+      border-radius: 24px;
+      cursor: pointer;
+      transition: all .2s;
+    }
+    .suggestion:hover {
+      border-color: var(--cyan);
+      color: var(--cyan);
+      background: rgba(0,212,255,.06);
+    }
+
+    /* ── Input area ───────────────────────────────────────────── */
+    .input-area {
+      padding: 16px 24px 24px;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .input-row {
+      display: flex;
+      gap: 10px;
+      align-items: flex-end;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 8px 8px 8px 16px;
+      transition: border-color .2s;
+    }
+
+    .input-row:focus-within {
+      border-color: var(--cyan-dim);
+      box-shadow: 0 0 0 3px rgba(0,212,255,.08);
+    }
+
+    #user-input {
+      flex: 1;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: var(--text);
+      font-size: 15px;
+      line-height: 1.5;
+      resize: none;
+      max-height: 140px;
+      min-height: 24px;
+      padding: 4px 0;
+      font-family: inherit;
+    }
+
+    #user-input::placeholder { color: var(--text-dim); }
+
+    .btn-send {
+      width: 40px; height: 40px;
+      background: linear-gradient(135deg, #004e92, #00d4ff);
+      border: none;
+      border-radius: 10px;
+      cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+      transition: all .2s;
+      box-shadow: 0 2px 10px rgba(0,212,255,.2);
+    }
+    .btn-send:hover:not(:disabled) {
+      transform: translateY(-1px);
+      box-shadow: 0 4px 16px rgba(0,212,255,.35);
+    }
+    .btn-send:disabled { opacity: .45; cursor: not-allowed; transform: none; }
+
+    .btn-send svg { pointer-events: none; }
+
+    .input-hint {
+      text-align: center;
+      font-size: 11px;
+      color: var(--text-dim);
+      margin-top: 8px;
+    }
+
+    /* ── Responsive ───────────────────────────────────────────── */
+    @media (max-width: 600px) {
+      .messages { padding: 16px; }
+      .bubble { max-width: 90%; }
+      .input-area { padding: 12px 16px 16px; }
+      .header { padding: 14px 16px; }
+      .welcome h2 { font-size: 20px; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="app">
+  <!-- Header -->
+  <header class="header">
+    <div class="header-left">
+      <div class="logo">✈</div>
+      <div class="header-title">
+        <h1>SkyBot</h1>
+        <p>AI-powered flight search</p>
+      </div>
+    </div>
+    <div class="header-actions">
+      <div class="status-dot" id="status-dot"></div>
+      <button class="btn-clear" onclick="clearChat()">New Chat</button>
+    </div>
+  </header>
+
+  <!-- Messages -->
+  <div class="messages" id="messages">
+    <!-- Welcome screen shown when empty -->
+    <div class="welcome" id="welcome">
+      <div class="welcome-icon">✈️</div>
+      <h2>Where would you like to fly?</h2>
+      <p>I search real-time flight data to find you the best options. Ask me about any route, date, or cabin class.</p>
+      <div class="suggestions">
+        <button class="suggestion" onclick="sendSuggestion(this)">Flights from NYC to Miami, April 20</button>
+        <button class="suggestion" onclick="sendSuggestion(this)">Cheapest round trip LAX → London in June</button>
+        <button class="suggestion" onclick="sendSuggestion(this)">Business class JFK to Tokyo next month</button>
+        <button class="suggestion" onclick="sendSuggestion(this)">Nonstop flights from SFO to Paris</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Input -->
+  <div class="input-area">
+    <div class="input-row">
+      <textarea
+        id="user-input"
+        placeholder="Ask about flights… e.g. 'Find me flights from NYC to London in May'"
+        rows="1"
+        onkeydown="handleKey(event)"
+        oninput="autoResize(this)"
+      ></textarea>
+      <button class="btn-send" id="send-btn" onclick="sendMessage()" title="Send (Enter)">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="22" y1="2" x2="11" y2="13"/>
+          <polygon points="22 2 15 22 11 13 2 9 22 2"/>
+        </svg>
+      </button>
+    </div>
+    <p class="input-hint">Press Enter to send · Shift+Enter for new line</p>
+  </div>
+</div>
+
+<script>
+  // Configure marked
+  marked.setOptions({ breaks: true, gfm: true });
+
+  let sessionId = '';
+  let isStreaming = false;
+  let currentAgentBubble = null;
+  let currentAgentContent = '';
+  let statusEl = null;
+
+  // ── Helpers ──────────────────────────────────────────────────
+
+  function escapeHtml(text) {
+    return text.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+
+  function renderMarkdown(text) {
+    return DOMPurify.sanitize(marked.parse(text));
+  }
+
+  function scrollBottom() {
+    const el = document.getElementById('messages');
+    el.scrollTop = el.scrollHeight;
+  }
+
+  function hideWelcome() {
+    const w = document.getElementById('welcome');
+    if (w) w.style.display = 'none';
+  }
+
+  function setStatusDot(online) {
+    document.getElementById('status-dot').style.background = online ? '#22c55e' : '#ef4444';
+    document.getElementById('status-dot').style.boxShadow = online
+      ? '0 0 6px #22c55e' : '0 0 6px #ef4444';
+  }
+
+  function autoResize(el) {
+    el.style.height = 'auto';
+    el.style.height = Math.min(el.scrollHeight, 140) + 'px';
+  }
+
+  function handleKey(e) {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      sendMessage();
+    }
+  }
+
+  // ── DOM builders ──────────────────────────────────────────────
+
+  function addUserMessage(text) {
+    hideWelcome();
+    const msgs = document.getElementById('messages');
+    const div = document.createElement('div');
+    div.className = 'msg user';
+    div.innerHTML = `
+      <div class="avatar">🧑</div>
+      <div class="bubble">${escapeHtml(text)}</div>
+    `;
+    msgs.appendChild(div);
+    scrollBottom();
+  }
+
+  function addTypingIndicator() {
+    const msgs = document.getElementById('messages');
+    const div = document.createElement('div');
+    div.className = 'typing-indicator';
+    div.id = 'typing';
+    div.innerHTML = `
+      <div class="avatar" style="background:linear-gradient(135deg,#004e92,#00d4ff);">✈</div>
+      <div class="typing-dots"><span></span><span></span><span></span></div>
+    `;
+    msgs.appendChild(div);
+    scrollBottom();
+    return div;
+  }
+
+  function removeTypingIndicator() {
+    const el = document.getElementById('typing');
+    if (el) el.remove();
+  }
+
+  function startAgentBubble() {
+    removeTypingIndicator();
+    const msgs = document.getElementById('messages');
+    const div = document.createElement('div');
+    div.className = 'msg agent';
+    div.innerHTML = `
+      <div class="avatar" style="background:linear-gradient(135deg,#004e92,#00d4ff);">✈</div>
+      <div class="bubble" id="agent-bubble"></div>
+    `;
+    msgs.appendChild(div);
+    currentAgentBubble = div.querySelector('#agent-bubble');
+    currentAgentContent = '';
+    return currentAgentBubble;
+  }
+
+  function appendToken(text) {
+    if (!currentAgentBubble) startAgentBubble();
+    currentAgentContent += text;
+    currentAgentBubble.innerHTML = renderMarkdown(currentAgentContent);
+    scrollBottom();
+  }
+
+  function finaliseAgentBubble() {
+    if (currentAgentBubble && currentAgentContent) {
+      currentAgentBubble.innerHTML = renderMarkdown(currentAgentContent);
+    }
+    currentAgentBubble = null;
+    currentAgentContent = '';
+  }
+
+  function showStatus(message) {
+    removeStatus();
+    const msgs = document.getElementById('messages');
+    statusEl = document.createElement('div');
+    statusEl.className = 'status-msg';
+    statusEl.id = 'status-pill';
+    statusEl.innerHTML = `<span class="plane-icon">✈</span> ${escapeHtml(message)}`;
+    msgs.appendChild(statusEl);
+    scrollBottom();
+  }
+
+  function removeStatus() {
+    const el = document.getElementById('status-pill');
+    if (el) el.remove();
+    statusEl = null;
+  }
+
+  function addErrorBubble(message) {
+    removeTypingIndicator();
+    removeStatus();
+    const msgs = document.getElementById('messages');
+    const div = document.createElement('div');
+    div.className = 'msg agent';
+    div.innerHTML = `
+      <div class="avatar" style="background:linear-gradient(135deg,#7f1d1d,#ef4444);">⚠</div>
+      <div class="bubble" style="border-color:#3b1f1f;color:#fca5a5;">
+        <strong>Error:</strong> ${escapeHtml(message)}
+      </div>
+    `;
+    msgs.appendChild(div);
+    scrollBottom();
+  }
+
+  // ── Send message ──────────────────────────────────────────────
+
+  async function sendMessage() {
+    if (isStreaming) return;
+    const input = document.getElementById('user-input');
+    const text = input.value.trim();
+    if (!text) return;
+
+    input.value = '';
+    input.style.height = 'auto';
+    document.getElementById('send-btn').disabled = true;
+    isStreaming = true;
+
+    addUserMessage(text);
+    addTypingIndicator();
+
+    try {
+      const resp = await fetch('/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: text, session_id: sessionId }),
+      });
+
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+
+      const reader = resp.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      let typingRemoved = false;
+
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop(); // keep incomplete line
+
+        for (const line of lines) {
+          if (!line.startsWith('data: ')) continue;
+          const raw = line.slice(6).trim();
+          if (!raw) continue;
+
+          let event;
+          try { event = JSON.parse(raw); } catch { continue; }
+
+          if (event.type === 'session_id') {
+            sessionId = event.session_id;
+          } else if (event.type === 'status') {
+            if (!typingRemoved) { removeTypingIndicator(); typingRemoved = true; }
+            showStatus(event.message);
+          } else if (event.type === 'token') {
+            if (!typingRemoved) { removeTypingIndicator(); typingRemoved = true; }
+            removeStatus();
+            appendToken(event.text);
+          } else if (event.type === 'done') {
+            finaliseAgentBubble();
+            removeStatus();
+          } else if (event.type === 'error') {
+            addErrorBubble(event.message);
+            setStatusDot(false);
+          }
+        }
+      }
+
+    } catch (err) {
+      removeTypingIndicator();
+      addErrorBubble(err.message || 'Connection error. Is the server running?');
+      setStatusDot(false);
+    } finally {
+      isStreaming = false;
+      document.getElementById('send-btn').disabled = false;
+      input.focus();
+    }
+  }
+
+  function sendSuggestion(btn) {
+    document.getElementById('user-input').value = btn.textContent;
+    sendMessage();
+  }
+
+  async function clearChat() {
+    if (sessionId) {
+      try { await fetch(`/api/session/${sessionId}`, { method: 'DELETE' }); } catch {}
+    }
+    sessionId = '';
+    currentAgentBubble = null;
+    currentAgentContent = '';
+
+    const msgs = document.getElementById('messages');
+    msgs.innerHTML = `
+      <div class="welcome" id="welcome">
+        <div class="welcome-icon">✈️</div>
+        <h2>Where would you like to fly?</h2>
+        <p>I search real-time flight data to find you the best options. Ask me about any route, date, or cabin class.</p>
+        <div class="suggestions">
+          <button class="suggestion" onclick="sendSuggestion(this)">Flights from NYC to Miami, April 20</button>
+          <button class="suggestion" onclick="sendSuggestion(this)">Cheapest round trip LAX → London in June</button>
+          <button class="suggestion" onclick="sendSuggestion(this)">Business class JFK to Tokyo next month</button>
+          <button class="suggestion" onclick="sendSuggestion(this)">Nonstop flights from SFO to Paris</button>
+        </div>
+      </div>
+    `;
+  }
+
+  // Focus input on load
+  document.getElementById('user-input').focus();
+  setStatusDot(true);
+</script>
+</body>
+</html>
