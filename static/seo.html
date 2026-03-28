@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SEO Super Agent</title>
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/dompurify@3/dist/purify.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:        #0a0f1e;
+      --surface:   #111827;
+      --surface2:  #1a2236;
+      --border:    #1e2d40;
+      --green:     #10b981;
+      --green-dim: #059669;
+      --blue:      #3b82f6;
+      --amber:     #f59e0b;
+      --red:       #ef4444;
+      --text:      #e2e8f0;
+      --text-dim:  #94a3b8;
+      --radius:    12px;
+      --shadow:    0 4px 24px rgba(0,0,0,.5);
+    }
+
+    html, body { height: 100%; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: var(--bg); color: var(--text); overflow: hidden; }
+
+    /* ── Layout ── */
+    .app { display: grid; grid-template-rows: 56px 1fr; height: 100vh; }
+    .main { display: grid; grid-template-columns: 300px 1fr; overflow: hidden; }
+
+    /* ── Header ── */
+    header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 20px; background: var(--surface); border-bottom: 1px solid var(--border);
+      gap: 12px;
+    }
+    .logo { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 17px; }
+    .logo-icon { width: 32px; height: 32px; background: linear-gradient(135deg, var(--green), var(--blue));
+      border-radius: 8px; display: flex; align-items: center; justify-content: center;
+      font-size: 16px; }
+    .logo span { color: var(--green); }
+    .integrations { display: flex; gap: 8px; }
+    .badge { font-size: 11px; padding: 3px 8px; border-radius: 20px; font-weight: 600; letter-spacing: .3px;
+      background: var(--surface2); border: 1px solid var(--border); color: var(--text-dim); }
+    .badge.on { background: rgba(16,185,129,.12); border-color: var(--green); color: var(--green); }
+    .badge.off { opacity: .5; }
+
+    /* ── Sidebar ── */
+    .sidebar {
+      background: var(--surface); border-right: 1px solid var(--border);
+      display: flex; flex-direction: column; overflow-y: auto; padding: 16px;
+      gap: 16px;
+    }
+
+    .sidebar-section h3 {
+      font-size: 10px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase;
+      color: var(--text-dim); margin-bottom: 10px;
+    }
+
+    .quick-actions { display: flex; flex-direction: column; gap: 6px; }
+    .qa-btn {
+      display: flex; align-items: center; gap: 10px; padding: 10px 12px;
+      background: var(--surface2); border: 1px solid var(--border); border-radius: var(--radius);
+      color: var(--text); cursor: pointer; font-size: 13px; text-align: left;
+      transition: all .15s; width: 100%;
+    }
+    .qa-btn:hover { border-color: var(--green); color: var(--green); background: rgba(16,185,129,.06); }
+    .qa-btn .icon { font-size: 16px; flex-shrink: 0; width: 20px; text-align: center; }
+
+    /* ── Metric cards ── */
+    .metric-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .metric-card {
+      background: var(--surface2); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 12px; cursor: pointer; transition: border-color .15s;
+    }
+    .metric-card:hover { border-color: var(--blue); }
+    .metric-card .label { font-size: 10px; color: var(--text-dim); font-weight: 600;
+      text-transform: uppercase; letter-spacing: .5px; margin-bottom: 4px; }
+    .metric-card .value { font-size: 20px; font-weight: 700; color: var(--text); line-height: 1; }
+    .metric-card .sub { font-size: 11px; color: var(--text-dim); margin-top: 3px; }
+    .metric-card.positive .value { color: var(--green); }
+    .metric-card.loading .value { color: var(--text-dim); font-size: 14px; }
+
+    /* ── Chat area ── */
+    .chat-area { display: flex; flex-direction: column; overflow: hidden; }
+
+    .messages {
+      flex: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 16px;
+      scroll-behavior: smooth;
+    }
+    .messages::-webkit-scrollbar { width: 5px; }
+    .messages::-webkit-scrollbar-track { background: transparent; }
+    .messages::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+    .msg { display: flex; gap: 10px; max-width: 860px; }
+    .msg.user { flex-direction: row-reverse; align-self: flex-end; }
+    .msg.agent { align-self: flex-start; }
+
+    .avatar { width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center;
+      justify-content: center; font-size: 14px; flex-shrink: 0; margin-top: 2px; }
+    .msg.user .avatar { background: linear-gradient(135deg, var(--blue), #6366f1); }
+    .msg.agent .avatar { background: linear-gradient(135deg, var(--green), var(--blue)); }
+
+    .bubble {
+      padding: 12px 16px; border-radius: var(--radius); font-size: 14px; line-height: 1.6;
+      max-width: 720px;
+    }
+    .msg.user .bubble {
+      background: #0f2340; border: 1px solid #1e3a5f; border-radius: var(--radius) 4px var(--radius) var(--radius);
+    }
+    .msg.agent .bubble {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 4px var(--radius) var(--radius) var(--radius);
+    }
+
+    /* Markdown inside bubbles */
+    .bubble h1, .bubble h2, .bubble h3 { margin: 12px 0 6px; color: var(--text); }
+    .bubble h2 { font-size: 15px; }
+    .bubble h3 { font-size: 14px; color: var(--green); }
+    .bubble p { margin-bottom: 8px; }
+    .bubble ul, .bubble ol { padding-left: 20px; margin-bottom: 8px; }
+    .bubble li { margin-bottom: 3px; }
+    .bubble code { background: rgba(255,255,255,.07); padding: 1px 5px; border-radius: 4px;
+      font-family: 'SF Mono', monospace; font-size: 12px; }
+    .bubble pre { background: rgba(0,0,0,.3); border: 1px solid var(--border); border-radius: 8px;
+      padding: 12px; overflow-x: auto; margin: 8px 0; }
+    .bubble pre code { background: none; padding: 0; }
+    .bubble strong { color: #f1f5f9; }
+    .bubble table { border-collapse: collapse; width: 100%; margin: 8px 0; font-size: 13px; }
+    .bubble th, .bubble td { border: 1px solid var(--border); padding: 6px 10px; text-align: left; }
+    .bubble th { background: var(--surface2); color: var(--green); }
+    .bubble blockquote { border-left: 3px solid var(--green); padding-left: 12px;
+      color: var(--text-dim); margin: 8px 0; }
+
+    .status-msg {
+      font-size: 12px; color: var(--blue); display: flex; align-items: center; gap: 6px;
+      padding: 6px 12px; background: rgba(59,130,246,.08); border: 1px solid rgba(59,130,246,.2);
+      border-radius: 20px; align-self: flex-start; animation: pulse 1.5s infinite;
+    }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.6} }
+    .spinner { width: 12px; height: 12px; border: 2px solid rgba(59,130,246,.3);
+      border-top-color: var(--blue); border-radius: 50%; animation: spin .7s linear infinite; }
+    @keyframes spin { to{transform:rotate(360deg)} }
+
+    .cursor { display: inline-block; width: 8px; height: 15px; background: var(--green);
+      margin-left: 2px; animation: blink .7s steps(1) infinite; vertical-align: text-bottom; }
+    @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0} }
+
+    /* ── Input ── */
+    .input-row {
+      padding: 16px 20px; background: var(--surface); border-top: 1px solid var(--border);
+      display: flex; gap: 10px; align-items: flex-end;
+    }
+    textarea {
+      flex: 1; background: var(--surface2); border: 1px solid var(--border); border-radius: var(--radius);
+      color: var(--text); font-size: 14px; padding: 10px 14px; resize: none;
+      font-family: inherit; line-height: 1.5; max-height: 120px; min-height: 42px;
+      transition: border-color .15s;
+    }
+    textarea:focus { outline: none; border-color: var(--green); }
+    textarea::placeholder { color: var(--text-dim); }
+    .send-btn {
+      background: var(--green); border: none; border-radius: var(--radius); color: #fff;
+      width: 42px; height: 42px; cursor: pointer; display: flex; align-items: center;
+      justify-content: center; font-size: 18px; transition: background .15s; flex-shrink: 0;
+    }
+    .send-btn:hover { background: var(--green-dim); }
+    .send-btn:disabled { background: var(--surface2); color: var(--text-dim); cursor: not-allowed; }
+
+    .new-chat-btn {
+      background: transparent; border: 1px solid var(--border); border-radius: var(--radius);
+      color: var(--text-dim); padding: 6px 12px; cursor: pointer; font-size: 12px;
+      transition: all .15s; white-space: nowrap;
+    }
+    .new-chat-btn:hover { border-color: var(--text-dim); color: var(--text); }
+
+    /* ── Welcome screen ── */
+    .welcome {
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      height: 100%; gap: 16px; padding: 40px; text-align: center;
+    }
+    .welcome-icon { font-size: 48px; margin-bottom: 4px; }
+    .welcome h2 { font-size: 22px; font-weight: 700; }
+    .welcome p { color: var(--text-dim); font-size: 14px; max-width: 480px; line-height: 1.6; }
+    .welcome-chips { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 8px; }
+    .chip {
+      background: var(--surface2); border: 1px solid var(--border); border-radius: 20px;
+      padding: 7px 14px; font-size: 13px; cursor: pointer; transition: all .15s;
+    }
+    .chip:hover { border-color: var(--green); color: var(--green); }
+
+    /* Scrollbar for sidebar */
+    .sidebar::-webkit-scrollbar { width: 4px; }
+    .sidebar::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+  </style>
+</head>
+<body>
+<div class="app">
+
+  <!-- Header -->
+  <header>
+    <div class="logo">
+      <div class="logo-icon">📈</div>
+      SEO <span>Super Agent</span>
+    </div>
+    <div class="integrations" id="integrations">
+      <span class="badge" id="badge-ga4">GA4</span>
+      <span class="badge" id="badge-search_console">GSC</span>
+      <span class="badge" id="badge-shopify">Shopify</span>
+      <span class="badge" id="badge-serpapi">SerpAPI</span>
+      <span class="badge on" id="badge-pagespeed">PageSpeed</span>
+    </div>
+    <button class="new-chat-btn" onclick="newChat()">+ New Chat</button>
+  </header>
+
+  <div class="main">
+
+    <!-- Sidebar -->
+    <aside class="sidebar">
+
+      <div class="sidebar-section">
+        <h3>Quick Actions</h3>
+        <div class="quick-actions">
+          <button class="qa-btn" onclick="sendQuick('Give me a full SEO audit of my Shopify store and prioritize the top 5 issues to fix.')">
+            <span class="icon">🔎</span> Audit Shopify SEO
+          </button>
+          <button class="qa-btn" onclick="sendQuick('Show me my organic traffic for the last 30 days broken down by date, and highlight any trends or concerns.')">
+            <span class="icon">📊</span> Monitor Organic Traffic
+          </button>
+          <button class="qa-btn" onclick="sendQuick('Pull my top keywords from Search Console. Identify quick-win opportunities I can optimize this week to improve rankings.')">
+            <span class="icon">🔑</span> Find Quick-Win Keywords
+          </button>
+          <button class="qa-btn" onclick="sendQuick('Check my Core Web Vitals and PageSpeed score. Tell me what to fix to improve my Google ranking signal.')">
+            <span class="icon">⚡</span> Check Core Web Vitals
+          </button>
+          <button class="qa-btn" onclick="sendQuick('Analyze my top landing pages for organic traffic. Which pages have the most SEO potential and what should I improve?')">
+            <span class="icon">🏆</span> Top Landing Pages
+          </button>
+          <button class="qa-btn" onclick="sendQuick('What keywords should I be targeting to grow organic traffic? Research opportunities in my niche.')">
+            <span class="icon">💡</span> Keyword Research
+          </button>
+          <button class="qa-btn" onclick="sendQuick('Give me a full organic growth action plan for the next 30 days based on my current data.')">
+            <span class="icon">🚀</span> 30-Day Growth Plan
+          </button>
+        </div>
+      </div>
+
+      <div class="sidebar-section">
+        <h3>Live Metrics</h3>
+        <div class="metric-grid">
+          <div class="metric-card loading" id="card-sessions" onclick="sendQuick('Show me my organic sessions for the last 30 days.')">
+            <div class="label">Organic Sessions</div>
+            <div class="value" id="m-sessions">—</div>
+            <div class="sub" id="m-sessions-sub">30 days</div>
+          </div>
+          <div class="metric-card loading" id="card-clicks" onclick="sendQuick('Show my total clicks from Search Console this month.')">
+            <div class="label">GSC Clicks</div>
+            <div class="value" id="m-clicks">—</div>
+            <div class="sub">30 days</div>
+          </div>
+          <div class="metric-card loading" id="card-keywords" onclick="sendQuick('Show me my top 20 keywords by impressions.')">
+            <div class="label">Ranking Keywords</div>
+            <div class="value" id="m-keywords">—</div>
+            <div class="sub">w/ impressions</div>
+          </div>
+          <div class="metric-card loading" id="card-ctr" onclick="sendQuick('Analyze my average CTR from Search Console and how to improve it.')">
+            <div class="label">Avg CTR</div>
+            <div class="value" id="m-ctr">—</div>
+            <div class="sub">Search Console</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="sidebar-section">
+        <h3>Audit a URL</h3>
+        <div style="display:flex;gap:6px">
+          <input id="audit-url" type="url" placeholder="https://your-store.com/..."
+            style="flex:1;background:var(--surface2);border:1px solid var(--border);border-radius:8px;color:var(--text);font-size:12px;padding:8px 10px;outline:none"
+            onkeydown="if(event.key==='Enter')auditUrl()" />
+          <button onclick="auditUrl()"
+            style="background:var(--blue);border:none;border-radius:8px;color:#fff;padding:8px 12px;cursor:pointer;font-size:12px;white-space:nowrap">
+            Audit
+          </button>
+        </div>
+      </div>
+
+      <div class="sidebar-section">
+        <h3>Rank Checker</h3>
+        <div style="display:flex;flex-direction:column;gap:6px">
+          <input id="rank-kw" type="text" placeholder="Enter keyword..."
+            style="background:var(--surface2);border:1px solid var(--border);border-radius:8px;color:var(--text);font-size:12px;padding:8px 10px;outline:none"
+            onkeydown="if(event.key==='Enter')checkRank()" />
+          <button onclick="checkRank()"
+            style="background:var(--green);border:none;border-radius:8px;color:#fff;padding:8px 12px;cursor:pointer;font-size:12px">
+            Check Ranking
+          </button>
+        </div>
+      </div>
+
+    </aside>
+
+    <!-- Chat -->
+    <div class="chat-area">
+      <div class="messages" id="messages">
+        <div class="welcome" id="welcome">
+          <div class="welcome-icon">🚀</div>
+          <h2>SEO Super Agent</h2>
+          <p>I monitor your organic traffic, audit your Shopify store, research keywords, and optimise SEO in real time — all connected to GA4, Search Console, Shopify, and more.</p>
+          <div class="welcome-chips">
+            <div class="chip" onclick="sendQuick('Audit my Shopify store SEO and give me the top 5 issues.')">🔎 Audit my store</div>
+            <div class="chip" onclick="sendQuick('Show organic traffic trends for the last 30 days.')">📊 Traffic report</div>
+            <div class="chip" onclick="sendQuick('What are my quick-win keywords in positions 4-20?')">🎯 Quick wins</div>
+            <div class="chip" onclick="sendQuick('Research keywords for my niche.')">💡 Keyword ideas</div>
+            <div class="chip" onclick="sendQuick('Check my Core Web Vitals.')">⚡ Core Web Vitals</div>
+            <div class="chip" onclick="sendQuick('Create a 30-day organic growth plan.')">📈 Growth plan</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="input-row">
+        <textarea id="input" placeholder="Ask about SEO, traffic, keywords, rankings…" rows="1"
+          onkeydown="handleKey(event)" oninput="autoResize(this)"></textarea>
+        <button class="send-btn" id="send-btn" onclick="sendMessage()" title="Send">➤</button>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+  marked.setOptions({ breaks: true, gfm: true });
+
+  let sessionId = '';
+  let isStreaming = false;
+
+  // ── Load config & update badges ──────────────────────────────────────────
+
+  async function loadConfig() {
+    try {
+      const r = await fetch('/api/seo/config');
+      const cfg = await r.json();
+      for (const [key, on] of Object.entries(cfg)) {
+        const el = document.getElementById(`badge-${key}`);
+        if (el) el.className = `badge ${on ? 'on' : 'off'}`;
+      }
+      // Only load metrics if at least GSC is configured
+      if (cfg.search_console) loadMetrics();
+    } catch (e) { /* silently ignore */ }
+  }
+
+  async function loadMetrics() {
+    try {
+      // We'll silently pre-load metrics by calling our internal tools
+      // via a lightweight background chat — no UI shown
+      const r = await fetch('/api/seo/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: '__metrics_snapshot__', session_id: '__metrics__' }),
+      });
+      // Parse SSE for structured metric data
+      const reader = r.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value);
+        const lines = buffer.split('\n');
+        buffer = lines.pop();
+        for (const line of lines) {
+          if (!line.startsWith('data: ')) continue;
+          try {
+            const ev = JSON.parse(line.slice(6));
+            if (ev.type === 'metrics') updateMetricCards(ev.data);
+          } catch {}
+        }
+      }
+    } catch {}
+  }
+
+  // ── Metric card updates ───────────────────────────────────────────────────
+
+  function updateMetricCards(data) {
+    if (data.sessions !== undefined) {
+      document.getElementById('m-sessions').textContent = fmtNum(data.sessions);
+      document.getElementById('card-sessions').classList.remove('loading');
+      document.getElementById('card-sessions').classList.add('positive');
+    }
+    if (data.clicks !== undefined) {
+      document.getElementById('m-clicks').textContent = fmtNum(data.clicks);
+      document.getElementById('card-clicks').classList.remove('loading');
+    }
+    if (data.keywords !== undefined) {
+      document.getElementById('m-keywords').textContent = fmtNum(data.keywords);
+      document.getElementById('card-keywords').classList.remove('loading');
+    }
+    if (data.ctr !== undefined) {
+      document.getElementById('m-ctr').textContent = data.ctr;
+      document.getElementById('card-ctr').classList.remove('loading');
+    }
+  }
+
+  function fmtNum(n) {
+    if (n >= 1000000) return (n / 1000000).toFixed(1) + 'M';
+    if (n >= 1000) return (n / 1000).toFixed(1) + 'K';
+    return String(n);
+  }
+
+  // ── Chat ──────────────────────────────────────────────────────────────────
+
+  function sendQuick(text) {
+    document.getElementById('input').value = text;
+    sendMessage();
+  }
+
+  function auditUrl() {
+    const url = document.getElementById('audit-url').value.trim();
+    if (!url) return;
+    sendQuick(`Run a full on-page SEO audit on this URL and tell me what to fix: ${url}`);
+    document.getElementById('audit-url').value = '';
+  }
+
+  function checkRank() {
+    const kw = document.getElementById('rank-kw').value.trim();
+    if (!kw) return;
+    sendQuick(`Check where my site ranks for the keyword: "${kw}". Show my position and top 3 competitors.`);
+    document.getElementById('rank-kw').value = '';
+  }
+
+  function newChat() {
+    sessionId = '';
+    document.getElementById('messages').innerHTML = '';
+    const welcome = document.createElement('div');
+    welcome.className = 'welcome';
+    welcome.id = 'welcome';
+    welcome.innerHTML = `
+      <div class="welcome-icon">🚀</div>
+      <h2>SEO Super Agent</h2>
+      <p>I monitor your organic traffic, audit your Shopify store, research keywords, and optimise SEO in real time.</p>
+      <div class="welcome-chips">
+        <div class="chip" onclick="sendQuick('Audit my Shopify store SEO and give me the top 5 issues.')">🔎 Audit my store</div>
+        <div class="chip" onclick="sendQuick('Show organic traffic trends for the last 30 days.')">📊 Traffic report</div>
+        <div class="chip" onclick="sendQuick('What are my quick-win keywords in positions 4-20?')">🎯 Quick wins</div>
+        <div class="chip" onclick="sendQuick('Research keywords for my niche.')">💡 Keyword ideas</div>
+      </div>`;
+    document.getElementById('messages').appendChild(welcome);
+  }
+
+  function handleKey(e) {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+  }
+
+  function autoResize(el) {
+    el.style.height = 'auto';
+    el.style.height = Math.min(el.scrollHeight, 120) + 'px';
+  }
+
+  async function sendMessage() {
+    const input = document.getElementById('input');
+    const text = input.value.trim();
+    if (!text || isStreaming) return;
+
+    // Remove welcome screen
+    const welcome = document.getElementById('welcome');
+    if (welcome) welcome.remove();
+
+    addMessage('user', text);
+    input.value = '';
+    input.style.height = 'auto';
+    setStreaming(true);
+
+    const agentBubble = addMessage('agent', '');
+    let statusEl = null;
+
+    try {
+      const resp = await fetch('/api/seo/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: text, session_id: sessionId }),
+      });
+
+      const reader = resp.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      let content = '';
+      let cursorEl = document.createElement('span');
+      cursorEl.className = 'cursor';
+      agentBubble.querySelector('.bubble').appendChild(cursorEl);
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop();
+
+        for (const line of lines) {
+          if (!line.startsWith('data: ')) continue;
+          let ev;
+          try { ev = JSON.parse(line.slice(6)); } catch { continue; }
+
+          if (ev.type === 'session_id') {
+            sessionId = ev.session_id;
+          } else if (ev.type === 'token') {
+            if (statusEl) { statusEl.remove(); statusEl = null; }
+            content += ev.text;
+            agentBubble.querySelector('.bubble').innerHTML =
+              DOMPurify.sanitize(marked.parse(content)) + cursorEl.outerHTML;
+            scrollBottom();
+          } else if (ev.type === 'status') {
+            if (!statusEl) {
+              statusEl = document.createElement('div');
+              statusEl.className = 'status-msg';
+              document.getElementById('messages').appendChild(statusEl);
+            }
+            statusEl.innerHTML = `<div class="spinner"></div>${ev.message}`;
+            scrollBottom();
+          } else if (ev.type === 'done') {
+            if (statusEl) { statusEl.remove(); statusEl = null; }
+            agentBubble.querySelector('.bubble').innerHTML =
+              DOMPurify.sanitize(marked.parse(content));
+            scrollBottom();
+          } else if (ev.type === 'error') {
+            if (statusEl) { statusEl.remove(); statusEl = null; }
+            agentBubble.querySelector('.bubble').innerHTML =
+              `<span style="color:var(--red)">⚠ ${ev.message}</span>`;
+          } else if (ev.type === 'metrics') {
+            updateMetricCards(ev.data);
+          }
+        }
+      }
+    } catch (e) {
+      agentBubble.querySelector('.bubble').innerHTML =
+        `<span style="color:var(--red)">⚠ Connection error: ${e.message}</span>`;
+    }
+
+    setStreaming(false);
+  }
+
+  function addMessage(role, text) {
+    const msgs = document.getElementById('messages');
+    const div = document.createElement('div');
+    div.className = `msg ${role}`;
+    const avatar = role === 'user' ? '👤' : '🤖';
+    div.innerHTML = `
+      <div class="avatar">${avatar}</div>
+      <div class="bubble">${
+        role === 'user'
+          ? DOMPurify.sanitize(text)
+          : (text ? DOMPurify.sanitize(marked.parse(text)) : '')
+      }</div>`;
+    msgs.appendChild(div);
+    scrollBottom();
+    return div;
+  }
+
+  function scrollBottom() {
+    const msgs = document.getElementById('messages');
+    msgs.scrollTop = msgs.scrollHeight;
+  }
+
+  function setStreaming(val) {
+    isStreaming = val;
+    document.getElementById('send-btn').disabled = val;
+    document.getElementById('input').disabled = val;
+  }
+
+  // ── Init ──────────────────────────────────────────────────────────────────
+  loadConfig();
+</script>
+</body>
+</html>

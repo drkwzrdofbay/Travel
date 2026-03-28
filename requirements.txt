@@ -5,3 +5,10 @@ rich
 fastapi
 uvicorn[standard]
 python-multipart
+
+# SEO Super Agent dependencies
+google-analytics-data          # GA4 Data API
+google-api-python-client       # Search Console API
+google-auth                    # Google service-account authentication
+google-auth-httplib2
+google-auth-oauthlib
